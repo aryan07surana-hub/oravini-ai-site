@@ -14,7 +14,14 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%230e1830'/%3E%3Cpath d='M6 13 16 7.5 26 13Z M7 14h18 M9 15.5v8 M13.7 15.5v8 M18.3 15.5v8 M23 15.5v8 M6.5 25h19' fill='none' stroke='%23ff8466' stroke-width='1.6' stroke-linejoin='round' stroke-linecap='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@200;300;400;500;600&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+<link rel="preconnect" href="https://unpkg.com" crossorigin>
+<link rel="preload" as="script" href="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js" crossorigin>
+<link rel="preload" as="script" href="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js" crossorigin>
+<link rel="preload" as="script" href="https://unpkg.com/lenis@1.1.13/dist/lenis.min.js" crossorigin>
+<!-- font CSS no longer blocks first paint (display=swap already shows fallback text) -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@200;300;400;500;600&display=swap" media="print" onload="this.media='all'">
+<noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@200;300;400;500;600&display=swap"></noscript>
 <script>
   /* never leave the hero hidden if the motion libraries fail to load */
   setTimeout(function(){document.documentElement.classList.remove('pre')},3000);
@@ -73,6 +80,12 @@ svg{display:block}
 .grain{position:absolute;inset:0;opacity:.09;mix-blend-mode:soft-light;
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
 .edge{position:absolute;inset:0;background:radial-gradient(ellipse 90% 80% at 50% 45%,transparent 55%,rgba(6,10,24,.55) 100%)}
+/* adaptive "lite" quality: set by script only on devices that cannot hold ~30fps (or ?quality=lite).
+   Drops the per-frame blur/blend work, keeps layout, copy and motion design. */
+html.lite *{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+html.lite .glass{background:linear-gradient(160deg,rgb(34,46,80),rgb(20,30,58))}
+html.lite .flutes,html.lite .flutes-2,html.lite .grain{display:none}
+html.lite .blob i{animation:none}
 .topbar{position:fixed;left:0;top:0;height:2px;width:100%;z-index:70;pointer-events:none}
 .topbar span{display:block;height:100%;background:linear-gradient(90deg,var(--coral),var(--coral-2));box-shadow:0 0 12px var(--coral-glow);transform-origin:left;transform:scaleX(0)}
 
@@ -1824,6 +1837,8 @@ main{position:relative;z-index:2;overflow-x:clip}
   if (!hasGsap) { root.classList.remove('pre'); settleStatic(); addEventListener('resize', settleStatic); return; }
 
   gsap.registerPlugin(ScrollTrigger);
+  // one settled refresh (fonts + window load) instead of five; resize/visibility still auto-refresh
+  ScrollTrigger.config({ autoRefreshEvents: 'visibilitychange,resize' });
   // pins refresh first, top to bottom; every other trigger then measures against them
   ScrollTrigger.defaults({ refreshPriority: -1 });
   gsap.defaults({ ease: 'expo.out', duration: 1.2 });
@@ -1950,6 +1965,7 @@ main{position:relative;z-index:2;overflow-x:clip}
   }
   // two chained low-pass stages = an eased glide that never snaps; viewport units ignore mobile URL-bar jitter
   const glide = { ...light };
+  let lastLight = '';
   let vpW = innerWidth, vpH = innerHeight;
   addEventListener('resize', () => { if (Math.abs(innerWidth - vpW) > 1 || Math.abs(innerHeight - vpH) > 140) { vpW = innerWidth; vpH = innerHeight; } }, { passive: true });
   function paintLight(dt) {
@@ -1962,8 +1978,12 @@ main{position:relative;z-index:2;overflow-x:clip}
     glide.x += gx * sc; glide.y += gy * sc;
     glide.s = lerp(glide.s, light.s, k2); glide.o = lerp(glide.o, light.o, k2);
     const W = vpW / 100, H = vpH / 100;
-    bCoral.style.transform = `translate3d(${(glide.x * W).toFixed(2)}px,${(glide.y * H).toFixed(2)}px,0) scale(${glide.s.toFixed(4)})`;
-    bCoral.style.opacity = clamp(glide.o).toFixed(3);
+    const tc = `translate3d(${(glide.x * W).toFixed(2)}px,${(glide.y * H).toFixed(2)}px,0) scale(${glide.s.toFixed(4)})`;
+    const oc = clamp(glide.o).toFixed(3), key = tc + oc;
+    if (key === lastLight) return;   // settled: no style writes, no recomposite
+    lastLight = key;
+    bCoral.style.transform = tc;
+    bCoral.style.opacity = oc;
     bPeach.style.transform = `translate3d(${((glide.x * .6 + 22) * W).toFixed(2)}px,${((glide.y * .4 + 52) * H).toFixed(2)}px,0) scale(.8)`;
     bSlate.style.transform = `translate3d(${((100 - glide.x) * W).toFixed(2)}px,${((95 - glide.y) * H).toFixed(2)}px,0) scale(.9)`;
   }
@@ -2275,9 +2295,33 @@ main{position:relative;z-index:2;overflow-x:clip}
     const r = c.getBoundingClientRect(); c.style.setProperty('--mx', (e.clientX - r.left) + 'px'); c.style.setProperty('--my', (e.clientY - r.top) + 'px');
   }, { passive: true }));
   placeScenes();
-  if (d.fonts && d.fonts.ready) d.fonts.ready.then(() => ScrollTrigger.refresh());
-  addEventListener('load', () => ScrollTrigger.refresh());
-  ScrollTrigger.refresh();
+  {
+    let n = 2, done = false;
+    const settle = () => { if (!done && --n <= 0) { done = true; ScrollTrigger.refresh(); } };
+    (d.fonts && d.fonts.ready ? d.fonts.ready : Promise.resolve()).then(settle, settle);
+    d.readyState === 'complete' ? settle() : addEventListener('load', settle, { once: true });
+    setTimeout(() => { if (!done) { n = 0; settle(); } }, 4000);   // never wait on a slow font host
+  }
+
+  /* ================================================================
+     13. ADAPTIVE QUALITY: measure real frame pacing, shed blur/blend work only if needed
+         override: ?quality=lite | ?quality=full
+     ================================================================ */
+  {
+    const qp = new URLSearchParams(location.search).get('quality');
+    if (qp === 'lite') root.classList.add('lite');
+    else if (qp !== 'full' && !reduce) {
+      const w = []; let last = 0, stop = performance.now() + 25000;
+      const tick = t => {
+        if (root.classList.contains('lite') || t > stop) return;
+        if (last && !d.hidden) { const dt = t - last; if (dt < 400) w.push(dt); if (w.length > 60) w.shift(); }
+        last = d.hidden ? 0 : t;
+        if (w.length >= 45) { const m = w.slice().sort((a, b) => a - b)[w.length >> 1]; if (m > 34) { root.classList.add('lite'); return; } }
+        requestAnimationFrame(tick);
+      };
+      addEventListener('load', () => setTimeout(() => requestAnimationFrame(tick), 1500), { once: true });
+    }
+  }
 })();
 </script>
 <script>
